@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart File Organizer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap');
+
+  :root {
+    --bg:        #080d1a;
+    --surface:   #0d1526;
+    --card:      #111e38;
+    --card2:     #162340;
+    --border:    rgba(56, 139, 253, 0.15);
+    --border2:   rgba(56, 139, 253, 0.35);
+    --primary:   #388bfd;
+    --accent:    #58a6ff;
+    --cyan:      #39d0d8;
+    --purple:    #a371f7;
+    --green:     #3fb950;
+    --yellow:    #d29922;
+    --red:       #f85149;
+    --text:      #e6edf3;
+    --text2:     #8b949e;
+    --text3:     #484f58;
+    --radius:    12px;
+    --shadow:    0 0 30px rgba(56,139,253,0.08);
+    --glow:      0 0 20px rgba(56,139,253,0.2);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Noto Sans SC', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ---- Ambient background ---- */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 50% at 20% 10%, rgba(56,139,253,0.07) 0%, transparent 70%),
+      radial-gradient(ellipse 40% 40% at 80% 80%, rgba(163,113,247,0.06) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ---- Scrollbar ---- */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+
+  /* ---- Layout ---- */
+  .app {
+    position: relative;
+    z-index: 1;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 32px 24px;
+  }
+
+  /* ---- Header ---- */
+  .header {
+    text-align: center;
+    margin-bottom: 40px;
+    animation: fadeUp 0.6s ease both;
+  }
+  .header .logo {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--primary), var(--cyan));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .header .subtitle {
+    color: var(--text2);
+    font-size: 14px;
+    margin-top: 6px;
+    letter-spacing: 0.5px;
+  }
+
+  /* ---- Status Bar ---- */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 28px;
+    font-size: 14px;
+    animation: fadeUp 0.6s 0.1s ease both;
+  }
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--text3);
+    flex-shrink: 0;
+  }
+  .status-dot.scanning { background: var(--cyan); animation: pulse 1.2s infinite; }
+  .status-dot.organizing { background: var(--yellow); animation: pulse 1.2s infinite; }
+  .status-dot.detecting { background: var(--purple); animation: pulse 1.2s infinite; }
+  .status-dot.generating { background: var(--accent); animation: pulse 1.2s infinite; }
+  .status-dot.error { background: var(--red); }
+
+  /* ---- Progress Bar ---- */
+  .progress-wrap {
+    margin-bottom: 28px;
+    display: none;
+    animation: fadeUp 0.4s ease;
+  }
+  .progress-wrap.active { display: block; }
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text2);
+    margin-bottom: 8px;
+  }
+  .progress-track {
+    height: 4px;
+    background: var(--card);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--primary), var(--cyan));
+    border-radius: 2px;
+    transition: width 0.3s ease;
+  }
+
+  /* ---- Step Cards ---- */
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 28px;
+    animation: fadeUp 0.6s 0.2s ease both;
+  }
+  .step {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    cursor: pointer;
+    transition: border-color 0.25s, box-shadow 0.25s, transform 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .step:hover {
+    border-color: var(--border2);
+    box-shadow: var(--shadow);
+    transform: translateY(-2px);
+  }
+  .step.active-step {
+    border-color: var(--primary);
+    box-shadow: var(--glow);
+  }
+  .step.done-step {
+    border-color: rgba(63,185,80,0.4);
+  }
+  .step-num {
+    width: 28px; height: 28px;
+    border-radius: 8px;
+    background: var(--card2);
+    border: 1px solid var(--border2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 600;
+    color: var(--text2);
+    margin-bottom: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    transition: background 0.25s, border-color 0.25s, color 0.25s;
+  }
+  .step.active-step .step-num { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .step.done-step .step-num { background: rgba(63,185,80,0.2); border-color: rgba(63,185,80,0.5); color: var(--green); }
+  .step-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .step-desc { font-size: 12px; color: var(--text2); }
+  .step-arrow {
+    position: absolute; right: 16px; top: 50%;
+    transform: translateY(-50%);
+    color: var(--text3); font-size: 18px;
+  }
+  .step.done-step .step-arrow { color: var(--green); }
+
+  /* ---- Cards ---- */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 20px;
+    animation: fadeUp 0.5s ease both;
+  }
+  .card-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .card-title .icon { font-size: 18px; }
+
+  /* ---- Dir Setup ---- */
+  .dir-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .input-group label {
+    font-size: 12px;
+    color: var(--text2);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .input-group input {
+    background: var(--card2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-size: 14px;
+    font-family: 'JetBrains Mono', monospace;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .input-group input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(56,139,253,0.15);
+  }
+  .input-group input::placeholder { color: var(--text3); }
+  .browse-btn {
+    background: var(--card2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0 14px;
+    color: var(--primary);
+    cursor: pointer;
+    font-size: 13px;
+    font-family: 'Noto Sans SC', sans-serif;
+    white-space: nowrap;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .browse-btn:hover { background: var(--surface); border-color: var(--primary); }
+
+  /* ---- Buttons ---- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 22px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    font-family: 'Noto Sans SC', sans-serif;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.2s;
+    text-decoration: none;
+  }
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .btn-primary:hover { background: #4f9eff; box-shadow: 0 0 20px rgba(56,139,253,0.35); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+  .btn-ghost {
+    background: transparent;
+    color: var(--text2);
+    border-color: var(--border);
+  }
+  .btn-ghost:hover { border-color: var(--border2); color: var(--text); background: var(--card2); }
+  .btn-danger { background: rgba(248,81,73,0.15); color: var(--red); border-color: rgba(248,81,73,0.3); }
+  .btn-danger:hover { background: rgba(248,81,73,0.25); }
+  .btn-sm { padding: 6px 14px; font-size: 12px; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  /* ---- Stats Grid ---- */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--card2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .stat-card:hover { border-color: var(--border2); box-shadow: var(--shadow); }
+  .stat-value {
+    font-size: 28px;
+    font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--accent);
+    line-height: 1.2;
+  }
+  .stat-label { font-size: 11px; color: var(--text2); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* ---- Category Bars ---- */
+  .cat-list { display: flex; flex-direction: column; gap: 12px; }
+  .cat-item {
+    display: grid;
+    grid-template-columns: 100px 1fr 80px 60px;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--card2);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .cat-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .bar-track {
+    height: 6px;
+    background: var(--surface);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--primary);
+    transition: width 0.6s ease;
+  }
+  .cat-size { font-family: 'JetBrains Mono', monospace; color: var(--text2); font-size: 12px; text-align: right; }
+  .cat-count { font-family: 'JetBrains Mono', monospace; color: var(--text2); font-size: 12px; text-align: right; }
+
+  /* ---- File Table ---- */
+  .file-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .search-box {
+    background: var(--card2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 14px;
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    width: 240px;
+    transition: border-color 0.2s;
+  }
+  .search-box:focus { border-color: var(--primary); }
+  .filter-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filter-tab {
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text2);
+    transition: all 0.2s;
+    font-family: 'Noto Sans SC', sans-serif;
+  }
+  .filter-tab.active, .filter-tab:hover {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+
+  .file-table-wrap { overflow-x: auto; border-radius: 8px; border: 1px solid var(--border); }
+  .file-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .file-table th {
+    background: var(--card2);
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text2);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+  .file-table th:hover { color: var(--text); }
+  .file-table td {
+    padding: 9px 14px;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    color: var(--text);
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .file-table tr:last-child td { border-bottom: none; }
+  .file-table tr:hover td { background: rgba(56,139,253,0.04); }
+  .file-name { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+  .file-ext { color: var(--text2); font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+  .cat-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .size-chip { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text2); }
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text2);
+    font-size: 14px;
+  }
+  .empty-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.3; }
+
+  /* ---- Duplicates ---- */
+  .dup-group {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+  .dup-group-header {
+    background: var(--card2);
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    font-size: 13px;
+    transition: background 0.2s;
+  }
+  .dup-group-header:hover { background: var(--surface); }
+  .dup-group-body { display: none; padding: 12px 16px; }
+  .dup-group.open .dup-group-body { display: block; }
+  .dup-file {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    font-size: 13px;
+  }
+  .dup-file:last-child { border-bottom: none; }
+  .dup-check { width: 16px; height: 16px; accent-color: var(--red); cursor: pointer; }
+  .dup-path { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text2); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dup-meta { font-size: 11px; color: var(--text3); font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+  .dup-wasted { font-size: 12px; color: var(--red); }
+
+  /* ---- Notification ---- */
+  .toast {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    padding: 14px 20px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    z-index: 9999;
+    animation: slideInRight 0.3s ease;
+    max-width: 360px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+  }
+  .toast.success { background: rgba(63,185,80,0.9); color: #fff; }
+  .toast.error   { background: rgba(248,81,73,0.9); color: #fff; }
+  .toast.info    { background: rgba(56,139,253,0.9); color: #fff; }
+
+  /* ---- Animations ---- */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes slideInRight {
+    from { opacity: 0; transform: translateX(30px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.3; }
+  }
+
+  /* ---- Responsive ---- */
+  @media (max-width: 768px) {
+    .steps { grid-template-columns: 1fr; }
+    .dir-row { grid-template-columns: 1fr; }
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    .cat-item { grid-template-columns: 80px 1fr 60px; }
+    .cat-item .cat-count { display: none; }
+  }
+
+  /* ---- Hidden ---- */
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">Smart File Organizer</div>
+    <div class="subtitle">智能文件整理器 · 网页版</div>
+  </div>
+
+  <!-- Status Bar -->
+  <div class="status-bar" id="statusBar">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">就绪</span>
+  </div>
+
+  <!-- Progress -->
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-label">
+      <span id="progressLabel">处理中...</span>
+      <span id="progressPct">0%</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </div>
+
+  <!-- Step 1: Setup -->
+  <div class="steps">
+    <div class="step" id="step1">
+      <div class="step-num">1</div>
+      <div class="step-title">设置目录</div>
+      <div class="step-desc" id="step1Desc">选择源目录和目标目录</div>
+      <div class="step-arrow">→</div>
+    </div>
+    <div class="step" id="step2">
+      <div class="step-num">2</div>
+      <div class="step-title">扫描文件</div>
+      <div class="step-desc">遍历目录，收集文件信息</div>
+      <div class="step-arrow">→</div>
+    </div>
+    <div class="step" id="step3">
+      <div class="step-num">3</div>
+      <div class="step-title">整理 &amp; 报告</div>
+      <div class="step-desc">移动文件并生成报告</div>
+      <div class="step-arrow">✓</div>
+    </div>
+  </div>
+
+  <!-- Setup Card -->
+  <div class="card" id="setupCard">
+    <div class="card-title"><span class="icon">📂</span> 设置目录</div>
+    <div class="dir-row">
+      <div class="input-group">
+        <label>源目录（要整理的文件夹）</label>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="rootDir" placeholder="例如: C:\Users\35239\Downloads" style="flex:1;">
+          <button class="browse-btn" onclick="browseFolder('rootDir')">浏览</button>
+        </div>
+      </div>
+      <div class="input-group">
+        <label>目标目录（整理后存放位置）</label>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="destDir" placeholder="例如: D:\整理好的文件" style="flex:1;">
+          <button class="browse-btn" onclick="browseFolder('destDir')">浏览</button>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:10px;padding:10px;background:rgba(255,180,0,0.1);border-radius:8px;border:1px solid rgba(255,180,0,0.25);">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:#ffb400;">
+        <input type="checkbox" id="sandboxMode" onchange="toggleSandbox()">
+        <span>&#128274; 沙盒模拟模式</span>
+        <span style="color:#888;font-size:12px;"> &mdash; 不操作真实文件，模拟整理到 files_sandbox_output 目录</span>
+      </label>
+      <div id="sandboxNote" style="display:none;margin-top:6px;font-size:12px;color:#ff6b6b;">
+        &#9888; 已启用：所有整理操作均为模拟，真实文件完全不受影响！
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="setDirs()">
+        <span>✓</span> 确认设置
+      </button>
+      <button class="btn btn-ghost" onclick="scan()" id="scanBtn" disabled>
+        <span>🔍</span> 开始扫描
+      </button>
+    </div>
+  </div>
+
+  <!-- Dashboard Card (after scan) -->
+  <div class="hidden" id="dashboardCard">
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-value" id="statFiles">0</div>
+        <div class="stat-label">文件总数</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statSize">0 B</div>
+        <div class="stat-label">总大小</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statCats">0</div>
+        <div class="stat-label">分类数</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statDup">0</div>
+        <div class="stat-label">重复组</div>
+      </div>
+    </div>
+
+    <!-- Category Bars -->
+    <div class="card" id="catCard">
+      <div class="card-title"><span class="icon">📊</span> 分类统计</div>
+      <div class="cat-list" id="catList"></div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="card">
+      <div class="card-title"><span class="icon">⚡</span> 操作</div>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="organize()" id="organizeBtn">
+          <span>🚀</span> 执行整理
+        </button>
+        <button class="btn btn-ghost" onclick="detectDup()" id="dupBtn">
+          <span>🔄</span> 检测重复文件
+        </button>
+        <button class="btn btn-ghost" onclick="downloadReport()">
+          <span>📄</span> 生成报告
+        </button>
+        <button class="btn btn-ghost" onclick="resetAll()">
+          <span>🔄</span> 重新开始
+        </button>
+      </div>
+    </div>
+
+    <!-- File List -->
+    <div class="card" id="fileListCard">
+      <div class="card-title"><span class="icon">📋</span> 文件列表</div>
+      <div class="file-toolbar">
+        <input type="text" class="search-box" id="searchBox" placeholder="🔍 搜索文件名..." oninput="filterFiles()">
+        <div class="filter-tabs" id="filterTabs"></div>
+      </div>
+      <div id="fileTableWrap">
+        <div class="empty-state">
+          <div class="empty-icon">📂</div>
+          <div>还没有文件列表</div>
+        </div>
+      </div>
+      <div style="margin-top:12px; font-size:12px; color:var(--text2);" id="fileCountInfo"></div>
+    </div>
+
+    <!-- Duplicates -->
+    <div class="card hidden" id="dupCard">
+      <div class="card-title"><span class="icon">🔄</span> 重复文件</div>
+      <div id="dupList"></div>
+      <div class="btn-row" style="margin-top:16px;">
+        <button class="btn btn-danger" onclick="deleteSelectedDup()" id="delDupBtn">
+          <span>🗑</span> 删除选中的重复文件
+        </button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===================== State =====================
+let state = {
+  status: 'idle',
+  root_dir: '',
+  dest_dir: '',
+  files: [],
+  categories: {},
+  duplicate_groups: [],
+  total_size: 0,
+  error: null,
+  progress: 0,
+};
+let pollTimer = null;
+let currentFilter = '全部';
+
+// ===================== Polling =====================
+function startPoll() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(fetchState, 800);
+}
+function stopPoll() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+async function fetchState() {
+  try {
+    const r = await fetch('/api/state');
+    state = await r.json();
+    render();
+  } catch(e) { console.error(e); }
+}
+
+// ===================== Render =====================
+function render() {
+  renderStatus();
+  renderSteps();
+  renderProgress();
+  renderStats();
+  if (state.files.length > 0) {
+    document.getElementById('dashboardCard').classList.remove('hidden');
+    renderCatBars();
+    renderFilterTabs();
+    renderFileTable();
+  }
+  // 扫描/整理后自动检查并渲染重复文件结果
+  if (state.duplicate_groups && state.duplicate_groups.length > 0) {
+    renderDuplicates();
+  }
+}
+
+function renderStatus() {
+  const dot = document.getElementById('statusDot');
+  const txt = document.getElementById('statusText');
+  dot.className = 'status-dot ' + (state.status === 'idle' ? '' : state.status);
+  txt.textContent = state.message || '就绪';
+  if (state.error) txt.textContent = '❌ ' + state.error;
+}
+
+function renderSteps() {
+  const s1 = document.getElementById('step1');
+  const s2 = document.getElementById('step2');
+  const s3 = document.getElementById('step3');
+  s1.className = 'step' + (state.root_dir ? ' done-step' : '');
+  s2.className = 'step' + (state.files.length > 0 ? ' done-step' : '');
+  s3.className = 'step';
+}
+
+function renderProgress() {
+  const wrap = document.getElementById('progressWrap');
+  const fill = document.getElementById('progressFill');
+  const pct  = document.getElementById('progressPct');
+  const lbl  = document.getElementById('progressLabel');
+  if (state.status !== 'idle') {
+    wrap.classList.add('active');
+    fill.style.width = (state.progress || 0) + '%';
+    pct.textContent  = (state.progress || 0) + '%';
+    lbl.textContent  = state.message || '处理中...';
+  } else {
+    wrap.classList.remove('active');
+  }
+}
+
+function renderStats() {
+  document.getElementById('statFiles').textContent = state.files.length.toLocaleString();
+  document.getElementById('statSize').textContent  = fmtSize(state.total_size || 0);
+  const cats = Object.keys(state.categories).filter(k => state.categories[k].count > 0);
+  document.getElementById('statCats').textContent   = cats.length;
+  document.getElementById('statDup').textContent   = (state.duplicate_groups || []).length;
+
+  const scanBtn  = document.getElementById('scanBtn');
+  const dupBtn   = document.getElementById('dupBtn');
+  const orgBtn   = document.getElementById('organizeBtn');
+  scanBtn.disabled = !state.root_dir || state.status !== 'idle';
+  dupBtn.disabled  = state.files.length === 0;
+  orgBtn.disabled  = state.files.length === 0 || !state.dest_dir;
+}
+
+// ===================== Category Bars =====================
+const CAT_COLORS = {
+  图片:   '#388bfd',
+  视频:   '#a371f7',
+  音频:   '#39d0d8',
+  文档:   '#3fb950',
+  压缩包: '#d29922',
+  代码:   '#f78166',
+  其他:   '#8b949e',
+};
+
+function renderCatBars() {
+  const el = document.getElementById('catList');
+  const cats = state.categories;
+  const total = state.total_size || 1;
+  const maxSize = Math.max(...Object.values(cats).map(c => c.total_size), 1);
+  let html = '';
+  for (const [cat, info] of Object.entries(cats)) {
+    if (!info.count) continue;
+    const pct = (info.total_size / total * 100).toFixed(1);
+    const barW = (info.total_size / maxSize * 100).toFixed(1);
+    const color = CAT_COLORS[cat] || '#8b949e';
+    html += `
+      <div class="cat-item">
+        <span class="cat-badge" style="background:${color}22;color:${color};border:1px solid ${color}44">${cat}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${barW}%;background:${color}"></div></div>
+        <span class="cat-size">${fmtSize(info.total_size)}</span>
+        <span class="cat-count">${info.count} 个</span>
+      </div>`;
+  }
+  el.innerHTML = html || '<div class="empty-state">暂无数据</div>';
+}
+
+// ===================== Filter Tabs =====================
+function renderFilterTabs() {
+  const cats = ['全部', ...Object.keys(state.categories).filter(k => state.categories[k].count > 0)];
+  const el = document.getElementById('filterTabs');
+  el.innerHTML = cats.map(c =>
+    `<button class="filter-tab${c === currentFilter ? ' active' : ''}" onclick="setFilter('${c}')">${c}</button>`
+  ).join('');
+}
+function setFilter(f) {
+  currentFilter = f;
+  renderFilterTabs();
+  renderFileTable();
+}
+
+// ===================== File Table =====================
+function getFiltered() {
+  const q = (document.getElementById('searchBox')?.value || '').toLowerCase();
+  return state.files.filter(f => {
+    const matchCat = currentFilter === '全部' || f.category === currentFilter;
+    const matchQ   = !q || f.name.toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+}
+
+function renderFileTable() {
+  const files = getFiltered();
+  const wrap  = document.getElementById('fileTableWrap');
+  const info  = document.getElementById('fileCountInfo');
+  if (!files.length) {
+    wrap.innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><div>没有匹配的文件</div></div>`;
+    info.textContent = '';
+    return;
+  }
+  info.textContent = `显示 ${files.length} / ${state.files.length} 个文件`;
+  wrap.innerHTML = `<div class="file-table-wrap">
+    <table class="file-table">
+      <thead>
+        <tr>
+          <th>文件名</th>
+          <th>分类</th>
+          <th onclick="sortTable('size')">大小 ↕</th>
+          <th onclick="sortTable('ext')">类型 ↕</th>
+        </tr>
+      </thead>
+      <tbody>${files.map(f => `
+        <tr>
+          <td class="file-name" title="${f.path}">${escHtml(f.name)}</td>
+          <td><span class="cat-pill" style="background:${CAT_COLORS[f.category]||'#8b949e'}22;color:${CAT_COLORS[f.category]||'#8b949e'}">${f.category||'其他'}</span></td>
+          <td class="size-chip">${fmtSize(f.size)}</td>
+          <td class="file-ext">${f.extension}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+}
+function filterFiles() { renderFileTable(); }
+let _sortKey = 'size', _sortDesc = true;
+function sortTable(key) {
+  if (_sortKey === key) _sortDesc = !_sortDesc;
+  else { _sortKey = key; _sortDesc = true; }
+  state.files.sort((a, b) => {
+    let va = a[key] || '', vb = b[key] || '';
+    if (key === 'size') { va = a.size; vb = b.size; }
+    if (key === 'ext')  { va = a.extension||''; vb = b.extension||''; }
+    return _sortDesc ? (vb > va ? 1 : -1) : (va > vb ? 1 : -1);
+  });
+  renderFileTable();
+}
+
+// ===================== Duplicates =====================
+// 保存哪些重复组是展开的（避免轮询重绘时丢失展开状态）
+let _openDupGroups = new Set();
+
+function toggleDup(i) {
+  const el = document.getElementById('dup-' + i);
+  if (!el) return;
+  if (_openDupGroups.has(i)) {
+    _openDupGroups.delete(i);
+    el.classList.remove('open');
+  } else {
+    _openDupGroups.add(i);
+    el.classList.add('open');
+  }
+}
+
+function renderDuplicates() {
+  const card = document.getElementById('dupCard');
+  const list = document.getElementById('dupList');
+  const groups = state.duplicate_groups || [];
+  if (!groups.length) {
+    list.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div><div>没有发现重复文件</div></div>';
+    card.classList.remove('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  list.innerHTML = groups.map((g, gi) => {
+    const wasted = fmtSize(g.slice(1).reduce((s, f) => s + f.size, 0));
+    return `<div class="dup-group${_openDupGroups.has(gi) ? ' open' : ''}" id="dup-${gi}">
+      <div class="dup-group-header" onclick="toggleDup(${gi})">
+        <span>📄 ${g[0].name} <span class="dup-wasted">浪费 ${wasted}</span></span>
+        <span>${g.length} 个 · 点击展开</span>
+      </div>
+      <div class="dup-group-body">
+        ${g.map((f, fi) => `
+          <div class="dup-file">
+            <input type="checkbox" class="dup-check" data-group="${gi}" data-index="${fi}"
+              onchange="updateDupBtn()">
+            <span class="dup-path" title="${f.path}">${f.path}</span>
+            <span class="dup-meta">${fmtSize(f.size)}</span>
+          </div>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateDupBtn() {
+  const checked = document.querySelectorAll('.dup-check:checked').length;
+  const btn = document.getElementById('delDupBtn');
+  btn.disabled = checked === 0;
+  btn.textContent = `🗑 删除选中的重复文件 (${checked})`;
+}
+async function deleteSelectedDup() {
+  const checked = [...document.querySelectorAll('.dup-check:checked')];
+  const groups_to_delete = [...new Set([...checked].map(c => parseInt(c.dataset.group)))];
+  if (!confirm(`确定要删除 ${checked.length} 个重复文件吗？`)) return;
+  const r = await fetch('/api/delete-duplicates', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({groups_to_delete: groups_to_delete})
+  });
+  const j = await r.json();
+  toast(j.ok ? 'success' : 'error', j.ok ? '删除完成' : (j.error || '删除失败'));
+  if (j.ok) {
+    document.getElementById('dupCard').classList.add('hidden');
+    state.duplicate_groups = [];
+  }
+}
+
+// ===================== Actions =====================
+function toggleSandbox() {
+  const checked = document.getElementById('sandboxMode').checked;
+  document.getElementById('sandboxNote').style.display = checked ? 'block' : 'none';
+  const destInput = document.getElementById('destDir');
+  if (checked) {
+    destInput.placeholder = '自动: files_sandbox_output（沙盒模式）';
+    destInput.disabled = true;
+  } else {
+    destInput.placeholder = '例如: D:\\整理好的文件';
+    destInput.disabled = false;
+  }
+}
+
+async function setDirs() {
+  const root = document.getElementById('rootDir').value.trim();
+  const sandbox_mode = document.getElementById('sandboxMode').checked;
+  const dest = sandbox_mode ? '' : document.getElementById('destDir').value.trim();
+  if (!root) { toast('error', '请填写源目录'); return; }
+  if (!sandbox_mode && !dest) { toast('error', '请填写目标目录（或勾选沙盒模式）'); return; }
+  const r = await fetch('/api/set-dirs', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({root_dir: root, dest_dir: dest, sandbox_mode: sandbox_mode})
+  });
+  const j = await r.json();
+  if (j.ok) {
+    toast('success', sandbox_mode ? '沙盒模拟模式已启用！' : '目录设置成功！');
+    const desc = sandbox_mode
+      ? root + ' [沙盒模拟模式]'
+      : root;
+    document.getElementById('step1Desc').textContent = desc;
+    startPoll();
+    fetchState();
+  } else {
+    toast('error', j.error || '设置失败');
+  }
+}
+
+async function scan() {
+  const r = await fetch('/api/scan');
+  const j = await r.json();
+  if (j.ok) {
+    startPoll();
+    toast('info', '正在扫描目录，请稍候...');
+  }
+}
+
+async function organize() {
+  if (!confirm('即将开始整理文件，确认吗？')) return;
+  const r = await fetch('/api/organize', {method:'POST'});
+  const j = await r.json();
+  if (j.ok) {
+    startPoll();
+    toast('info', '正在整理文件...');
+  }
+}
+
+async function detectDup() {
+  const r = await fetch('/api/detect-duplicates');
+  const j = await r.json();
+  if (j.ok) {
+    startPoll();
+    toast('info', '正在计算文件哈希，请稍候...');
+  }
+}
+
+async function downloadReport() {
+  const r = await fetch('/api/report');
+  const j = await r.json();
+  if (j.ok) {
+    toast('success', '报告生成完成！');
+    startPoll();
+  }
+}
+
+// ===================== Folder Browse =====================
+async function browseFolder(targetId) {
+  // Fallback: use prompt for manual input (Windows缺Folder对话框API)
+  const dir = prompt('请输入文件夹路径：', document.getElementById(targetId).value);
+  if (dir) document.getElementById(targetId).value = dir.trim();
+}
+
+// ===================== Reset =====================
+async function resetAll() {
+  if (!confirm('确定重置所有数据？')) return;
+  stopPoll();
+  // 先调用后端 API 重置服务器端状态
+  try {
+    await fetch('/api/reset', {method:'POST'});
+  } catch(e) { /* ignore */ }
+  state = { status:'idle', root_dir:'', dest_dir:'', files:[], categories:{}, duplicate_groups:[], total_size:0, error:null, progress:0 };
+  _openDupGroups = new Set();
+  document.getElementById('dashboardCard').classList.add('hidden');
+  document.getElementById('dupCard').classList.add('hidden');
+  document.getElementById('rootDir').value = '';
+  document.getElementById('destDir').value = '';
+  document.getElementById('destDir').disabled = false;
+  document.getElementById('destDir').placeholder = '例如: D:\\整理好的文件';
+  document.getElementById('sandboxMode').checked = false;
+  document.getElementById('sandboxNote').style.display = 'none';
+  document.getElementById('scanBtn').disabled = true;
+  document.getElementById('organizeBtn').disabled = true;
+  document.getElementById('dupBtn').disabled = true;
+  document.getElementById('step1Desc').textContent = '选择源目录和目标目录';
+  render();
+}
+
+// ===================== Helpers =====================
+function fmtSize(b) {
+  if (b >= 1e9) return (b/1e9).toFixed(2)+' GB';
+  if (b >= 1e6) return (b/1e6).toFixed(2)+' MB';
+  if (b >= 1e3) return (b/1e3).toFixed(1)+' KB';
+  return b+' B';
+}
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function toast(type, msg) {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+// ===================== Init =====================
+// 页面加载时先重置后端状态，保证每次刷新都是干净的起始页面
+(async () => {
+  try { await fetch('/api/reset', {method:'POST'}); } catch(e) {}
+  fetchState();
+})();
+</script>
+</body>
+</html>
