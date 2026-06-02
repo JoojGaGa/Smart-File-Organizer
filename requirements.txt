@@ -1,0 +1,12 @@
+# Smart File Organizer - 依赖列表
+# 安装: pip install -r requirements.txt
+
+# 核心依赖
+watchdog>=3.0.0       # 目录监控（加分项）
+flask>=3.0.0          # Web 服务
+flask-cors>=4.0.0     # 跨域支持
+
+# 可视化（加分项）
+matplotlib>=3.7.0
+numpy>=1.24.0
+pillow>=9.0.0
